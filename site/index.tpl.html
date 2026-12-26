@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>方證經緯 · TCM Formula Atlas</title>
+<meta name="description" content="方證經緯 — 六軸並列的古方學習地圖：六經、臟腑經絡、氣血津液、金匱辨病、鑑別、中藥。180 方、164 證、129 病機、16 病卡、12 經絡、15 鑑別、180 藥。">
+<meta name="robots" content="noindex,nofollow">
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd">
+    <div class="brand serif">方證經緯<small>TCM FORMULA ATLAS</small></div>
+    <div class="searchbox">
+      <input id="q" type="search" autocomplete="off" placeholder="搜尋方、證、藥、病機（可用簡體）">
+      <button class="clr" id="clr" aria-label="清除">×</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="tabs">
+    <button data-tab="liujing" class="on">六經</button>
+    <button data-tab="zangfu">臟腑經絡</button>
+    <button data-tab="qixue">氣血津液</button>
+    <button data-tab="jingui">金匱辨病</button>
+    <button data-tab="bingji">病機</button>
+    <button data-tab="jianbie">鑑別</button>
+    <button data-tab="zhongyao">中藥</button>
+  </div>
+</nav>
+
+<main>
+  <div class="meta" id="stat"></div>
+  <div id="view"></div>
+</main>
+
+<footer>
+  <div>方證經緯 · TCM Formula Atlas — 六軸並列的古方學習地圖（V1–V9 · beta，未對外推廣）。</div>
+  <div>原文依《傷寒論》宋本與《金匱要略》；藥類依中醫藥學教材分類口徑（35 條，日常可食者歸「藥食同源」）。劑量一律存原文，未作漢制換算。</div>
+  <div>本頁為個人與同門學習整理，非醫療建議；臨床用藥須由醫師辨證決定。</div>
+</footer>
+
+<div id="ov"><div class="sheet" id="sheet"></div></div>
+
+<script>window.ATLAS={{DATA}};window.S2T={{S2T}};</script>
+<script>
+{{JS}}
+</script>
+</body>
+</html>

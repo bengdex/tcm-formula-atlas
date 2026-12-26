@@ -1,0 +1,88 @@
+# -*- coding: utf-8 -*-
+"""實跑驗證：用 chromium 開 file:// 的 index.html，檢查渲染、搜尋、跳轉"""
+import sys, os, json
+from playwright.sync_api import sync_playwright
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+URL = 'file://' + os.path.join(BASE, 'index.html')
+
+fail = []
+def ck(name, cond, extra=''):
+    print(('  ok  ' if cond else '  FAIL') + ' ' + name + ('  ' + str(extra) if extra else ''))
+    if not cond: fail.append(name)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/local/bin/chromium', args=['--no-sandbox'])
+    pg = b.new_page()
+    errs = []
+    pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+    pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
+    pg.goto(URL)
+    pg.wait_for_timeout(800)
+
+    # 1 首頁
+    ck('統計列', '180' in pg.inner_text('#stat'))
+    n_cards = pg.eval_on_selector_all('.card', 'els=>els.length')
+    ck('六經頁卡片數 > 80', n_cards > 80, n_cards)
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-liujing.png'))
+
+    # 2 各頁籤
+    for tab in ['zangfu', 'qixue', 'jingui', 'bingji', 'jianbie', 'zhongyao']:
+        pg.click('.tabs button[data-tab="%s"]' % tab)
+        pg.wait_for_timeout(250)
+        n = pg.eval_on_selector_all('.card', 'els=>els.length')
+        ck('頁籤 ' + tab + ' 有卡', n > 0, n)
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-zhongyao.png'))
+
+    # 3 搜尋：繁體、簡體、單字
+    def search(q):
+        pg.fill('#q', q)
+        pg.wait_for_timeout(200)
+        return pg.eval_on_selector_all('.card', 'els=>els.length'), pg.inner_text('#view')[:120]
+    n1, t1 = search('桂枝')
+    ck('搜「桂枝」', n1 > 5, n1)
+    n2, t2 = search('桂枝汤')
+    ck('簡體「桂枝汤」有結果', n2 > 5, n2)
+    n3, _ = search('当归')
+    ck('簡體「当归」有結果', n3 > 5, n3)
+    n4, _ = search('麻黄汤')
+    ck('簡體「麻黄汤」有結果', n4 > 3, n4)
+    n5, _ = search('射干')
+    ck('「射干」沒被誤轉', n5 > 0, n5)
+    pg.fill('#q', '')
+    pg.wait_for_timeout(200)
+
+    # 4 開卡片 + 內部跳轉
+    pg.click('.tabs button[data-tab="liujing"]')
+    pg.wait_for_timeout(200)
+    pg.click('.card[data-go="F001"]')
+    pg.wait_for_timeout(300)
+    body = pg.inner_text('#sheet')
+    ck('F001 詳情有組成表', '桂枝' in body and '三兩' in body)
+    ck('F001 有邊', '同證' in body or '同經' in body)
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-F001.png'))
+
+    # 由 F001 內部的藥 chip 跳到 Y004
+    pg.click('#sheet .rel .it[data-go="Y004"]')
+    pg.wait_for_timeout(300)
+    ck('藥卡 Y004 打開', '桂枝' in pg.inner_text('#sheet') and '性味' in pg.inner_text('#sheet'))
+    ck('hash 為 #Y004', pg.evaluate('location.hash') == '#Y004', pg.evaluate('location.hash'))
+
+    # 返回
+    pg.click('[data-back]')
+    pg.wait_for_timeout(200)
+    ck('返回後關閉', not pg.eval_on_selector('#ov', 'e=>e.classList.contains("on")'))
+
+    # 5 手機寬度
+    pg.set_viewport_size({'width': 390, 'height': 844})
+    pg.click('.card[data-go="F001"]')
+    pg.wait_for_timeout(300)
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-mobile.png'))
+    ck('手機寬度無水平溢出', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 2'),
+       pg.evaluate('document.documentElement.scrollWidth'))
+
+    ck('無 JS 錯誤', len(errs) == 0, errs[:3])
+    b.close()
+
+print('\n' + ('全部通過' if not fail else '失敗：' + ', '.join(fail)))
+sys.exit(1 if fail else 0)
