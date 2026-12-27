@@ -94,6 +94,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 .chip.j{color:#6b4a8a;background:#f0ebf6;border-color:#dbd0e8}
 .chip.b{color:#8a5a1f;background:#f7eedd;border-color:#e6d3b6}
 .chip.k{color:#2f5a7a;background:#e9f0f5;border-color:#cfdfe8}
+.chip.d{color:#8c2020;background:#f8e8e8;border-color:#e8c9c9}
 .rel{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
 .rel h3{font-family:"Noto Serif TC",serif;font-size:14px;color:var(--mo);margin:12px 0 6px}
 .rel .grp{display:flex;flex-wrap:wrap;gap:6px}

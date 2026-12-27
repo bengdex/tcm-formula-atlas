@@ -2,13 +2,13 @@
 (function () {
   'use strict';
   var D = window.ATLAS, S2T = window.S2T || {};
-  var IDX = {}, BY = { F: D.formulas, Z: D.patterns, J: D.nodes, B: D.diseases, M: D.meridians, K: D.diffs, Y: D.herbs };
+  var IDX = {}, BY = { F: D.formulas, Z: D.patterns, J: D.nodes, B: D.diseases, M: D.meridians, K: D.diffs, Y: D.herbs, D: D.poisons };
   Object.keys(BY).forEach(function (k) { BY[k].forEach(function (o) { IDX[o.id] = { k: k, o: o }; }); });
 
-  var KIND = { F: '方', Z: '證', J: '病機', B: '病', M: '經', K: '鑑別', Y: '藥' };
+  var KIND = { F: '方', Z: '證', J: '病機', B: '病', M: '經', K: '鑑別', Y: '藥', D: '毒' };
   var LJ = ['太陽', '陽明', '少陽', '太陰', '少陰', '厥陰'];
   var GRID = ['氣', '血', '津液', '其他'];
-  var CHIPRE = /(F|Z|J|B|M|K|Y)\d{3}/g;
+  var CHIPRE = /(F|Z|J|B|M|K|Y|D)\d{3}/g;
 
   /* ---------- 簡繁正規化（只在輸入層） ---------- */
   function norm(s) {
@@ -26,7 +26,7 @@
     h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
     h = h.replace(CHIPRE, function (m) {
       var k = m[0], cls = 'chip';
-      if (k === 'Y') cls += ' y'; else if (k === 'J') cls += ' j'; else if (k === 'B') cls += ' b'; else if (k === 'K') cls += ' k';
+      if (k === 'Y') cls += ' y'; else if (k === 'J') cls += ' j'; else if (k === 'B') cls += ' b'; else if (k === 'K') cls += ' k'; else if (k === 'D') cls += ' d';
       return '<span class="' + cls + '" data-go="' + m + '">' + m + '</span>';
     });
     return h;
@@ -89,6 +89,7 @@
     else if (k === 'B') sub = (o.main || '').slice(0, 60);
     else if (k === 'M') sub = (o.sym || '').slice(0, 60);
     else if (k === 'K') sub = (o.common || '').slice(0, 60);
+    else if (k === 'D') sub = [o.level, (o.line || '').slice(0, 46)].filter(Boolean).join(' · ');
     return '<div class="card" data-go="' + id + '"><div class="id">' + id + ' · ' + KIND[k] + '</div>' +
       '<div class="nm">' + esc(nm) + '</div><div class="sub">' + esc(sub) + '</div></div>';
   }
@@ -189,6 +190,17 @@
       var h = '<p class="lead">鑑別層。前幾棵樹回答「這個方屬於哪裡」，這一層回答「這兩個方到底差在哪」——是決策問題，不是分類問題。</p>';
       return h + cardList('K', BY.K);
     },
+    duyao: function () {
+      var h = '<p class="lead">毒藥禁忌層。藥卡回答「這味藥在本書做什麼」，這一層只回答三件事：會出什麼事、什麼情況不能用、本書哪幾個方在用。點開可看原文炮製。</p>';
+      h += '<div class="note">總則：炮製即減毒；配伍制約是第二道保險；中病即止；劑量照原文但換算須再核藥典；孕婦與體虛是硬線；十八反在本書有一處原文例外（F078 附子粳米湯附子與半夏同方），並列記錄不改原文。</div>';
+      var lv = {}, order = [];
+      BY.D.forEach(function (o) { var l = o.level || '其他'; if (!lv[l]) { lv[l] = []; order.push(l); } lv[l].push(o); });
+      order.forEach(function (l) {
+        h += sec(l, lv[l].length + ' 味');
+        h += cardList('D', lv[l]);
+      });
+      return h;
+    },
     zhongyao: function () {
       var m = {}, h = '<p class="lead">中藥層。以藥為單位，七欄＋用量跨度；藥類用 35 條口徑，日常可食者歸「藥食同源」。</p>';
       BY.Y.forEach(function (o) { (m[o.cls] = m[o.cls] || []).push(o); });
@@ -201,7 +213,7 @@
   };
 
   /* ---------- 詳情 ---------- */
-  var TYPE_LABEL = { F: '方卡', Z: '證卡', J: '病機節點', B: '病卡', M: '經絡卡', K: '鑑別卡', Y: '藥卡' };
+  var TYPE_LABEL = { F: '方卡', Z: '證卡', J: '病機節點', B: '病卡', M: '經絡卡', K: '鑑別卡', Y: '藥卡', D: '毒藥卡' };
 
   function relBlock(id, k, o) {
     var h = '', items;
@@ -237,6 +249,8 @@
       grp('掛此節點的證', (o.pids || []).map(function (x) { return { id: x }; }));
     } else if (k === 'Y') {
       grp('出現於（' + (o.formulas || []).length + ' 方）', (o.formulas || []).map(function (x) { return { id: x }; }));
+    } else if (k === 'D') {
+      grp('本書用法（' + (o.fids || []).length + ' 方）', (o.fids || []).map(function (x) { return { id: x }; }));
     } else if (k === 'B' || k === 'K' || k === 'M') {
       grp('相關方', (o.fids || []).map(function (x) { return { id: x }; }));
     }
@@ -257,6 +271,7 @@
     else if (k === 'B') sub = o.section || '';
     else if (k === 'M') sub = '十二經絡';
     else if (k === 'K') sub = '';
+    else if (k === 'D') sub = o.level || '';
     else if (k === 'J') sub = '';
     var probe = sub.replace(/\s/g, '').slice(0, 8);
     if (probe && (o.raw || '').replace(/\s/g, '').indexOf(probe) >= 0) sub = '';
@@ -307,7 +322,7 @@
     }
     var byk = {};
     hits.forEach(function (x) { (byk[x.s.k] = byk[x.s.k] || []).push(x.s.o); });
-    ['F', 'Z', 'Y', 'J', 'B', 'K', 'M'].forEach(function (k) {
+    ['F', 'Z', 'Y', 'J', 'B', 'K', 'D', 'M'].forEach(function (k) {
       if (!byk[k]) return;
       h += sec(KIND[k] + '（' + byk[k].length + '）');
       h += cardList(k, byk[k].slice(0, 60));
@@ -358,7 +373,7 @@
   /* ---------- 起 ---------- */
   var c = D.meta.counts;
   document.getElementById('stat').innerHTML =
-    '方 <b>' + c.formulas + '</b> · 證 <b>' + c.patterns + '</b> · 病機 <b>' + c.nodes + '</b> · 病卡 <b>' + c.diseases + '</b> · 經絡 <b>' + c.meridians + '</b> · 鑑別 <b>' + c.diffs + '</b> · 藥 <b>' + c.herbs + '</b>';
+    '方 <b>' + c.formulas + '</b> · 證 <b>' + c.patterns + '</b> · 病機 <b>' + c.nodes + '</b> · 病卡 <b>' + c.diseases + '</b> · 經絡 <b>' + c.meridians + '</b> · 鑑別 <b>' + c.diffs + '</b> · 藥 <b>' + c.herbs + '</b> · 毒 <b>' + (c.poisons || 0) + '</b>';
   setTab('liujing');
   var h0 = location.hash.replace('#', '');
   if (h0 && IDX[h0]) openCard(h0, false);

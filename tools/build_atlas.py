@@ -7,9 +7,9 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ['01_太陽經.md', '03_陽明經.md', '04_少陽經.md', '05_太陰經.md',
          '06_少陰經.md', '07_厥陰經.md', '08_病機層J001–J040.md',
          '09_臟腑經絡層.md', '10_氣血津液層.md', '11_金匱辨病層.md',
-         '12_鑑別層.md', '13_中藥層.md']
+         '12_鑑別層.md', '13_中藥層.md', '14_毒藥禁忌表.md']
 
-HEAD = re.compile(r'^#{2,4} ([FZJBMKY])(\d{3})[ \u3000]*([^\n]*)$')
+HEAD = re.compile(r'^#{2,4} ([FZJBMKYD])(\d{3})[ \u3000]*([^\n]*)$')
 KEY  = re.compile(r'^[-*]\s*(?:\*\*)?([^：:*]{1,16}?)(?:\*\*)?\s*[：:]\s*(.*)$')
 FREF = re.compile(r'F\d{3}')
 
@@ -227,6 +227,16 @@ for c in byk['B']:
                      'orderLogic': f.get('次序邏輯', ''), 'sameTreat': f.get('異病同治', ''),
                      'pointer': f.get('三樹指向', ''), 'raw': c['raw']})
 
+# ---------- 毒藥卡 ----------
+poisons = []
+for c in byk['D']:
+    f = c['fields']
+    poisons.append({'id': c['id'], 'name': c['name'], 'level': f.get('毒性等級', ''),
+                    'symptom': f.get('中毒表現', ''), 'prep': f.get('炮製與煎法', ''),
+                    'taboo': f.get('配伍禁忌', ''), 'line': f.get('本書用法紅線', ''),
+                    'appear': f.get('本書出現', ''), 'raw': c['raw'],
+                    'fids': sorted(set(FREF.findall(f.get('本書出現', '')) ))})
+
 # ---------- 經絡卡 ----------
 meridians = []
 for c in byk['M']:
@@ -282,10 +292,10 @@ data = {
         'version': 'V1–V9',
         'counts': {'formulas': len(formulas), 'patterns': len(patterns), 'nodes': len(nodes),
                    'diseases': len(diseases), 'meridians': len(meridians), 'diffs': len(diffs),
-                   'herbs': len(herbs)},
+                   'herbs': len(herbs), 'poisons': len(poisons)},
     },
     'formulas': formulas, 'patterns': patterns, 'nodes': nodes, 'diseases': diseases,
-    'meridians': meridians, 'diffs': diffs, 'herbs': herbs,
+    'meridians': meridians, 'diffs': diffs, 'herbs': herbs, 'poisons': poisons,
 }
 
 out = os.path.join(BASE, 'atlas', 'atlas.json')

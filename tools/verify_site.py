@@ -27,7 +27,7 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(BASE, 'site', 'shot-liujing.png'))
 
     # 2 各頁籤
-    for tab in ['zangfu', 'qixue', 'jingui', 'bingji', 'jianbie', 'zhongyao']:
+    for tab in ['zangfu', 'qixue', 'jingui', 'bingji', 'jianbie', 'duyao', 'zhongyao']:
         pg.click('.tabs button[data-tab="%s"]' % tab)
         pg.wait_for_timeout(250)
         n = pg.eval_on_selector_all('.card', 'els=>els.length')
@@ -47,6 +47,8 @@ with sync_playwright() as p:
     ck('簡體「当归」有結果', n3 > 5, n3)
     n4, _ = search('麻黄汤')
     ck('簡體「麻黄汤」有結果', n4 > 3, n4)
+    n6, _ = search('川乌')
+    ck('搜「川乌」有結果（含毒藥卡）', n6 > 0, n6)
     n5, _ = search('射干')
     ck('「射干」沒被誤轉', n5 > 0, n5)
     pg.fill('#q', '')
@@ -73,8 +75,37 @@ with sync_playwright() as p:
     pg.wait_for_timeout(200)
     ck('返回後關閉', not pg.eval_on_selector('#ov', 'e=>e.classList.contains("on")'))
 
+    # 4b 毒藥層
+    pg.click('.tabs button[data-tab="duyao"]')
+    pg.wait_for_timeout(250)
+    ck('毒藥頁 17 張', pg.eval_on_selector_all('.card', 'els=>els.length') == 17,
+       pg.eval_on_selector_all('.card', 'els=>els.length'))
+    pg.click('.card[data-go="D002"]')
+    pg.wait_for_timeout(300)
+    dy = pg.inner_text('#sheet')
+    ck('D002 附子詳情有炮製與紅線', '炮製與煎法' in dy and '紅線' in dy)
+    ck('D002 有本書用法', '本書用法' in dy)
+    pg.click('#sheet .rel .it[data-go="F046"]')
+    pg.wait_for_timeout(300)
+    ck('由毒藥卡跳 F046', '四逆湯' in pg.inner_text('#sheet'))
+    pg.click('[data-back]')
+    pg.wait_for_timeout(150)
+
+    # 4c 鑑別層 21 張
+    pg.click('.tabs button[data-tab="jianbie"]')
+    pg.wait_for_timeout(250)
+    ck('鑑別層 21 張', pg.eval_on_selector_all('.card', 'els=>els.length') == 21,
+       pg.eval_on_selector_all('.card', 'els=>els.length'))
+    pg.click('.card[data-go="K016"]')
+    pg.wait_for_timeout(300)
+    ck('K016 詳情有分野表', '大青龍' in pg.inner_text('#sheet'))
+    pg.click('[data-back]')
+    pg.wait_for_timeout(150)
+
     # 5 手機寬度
     pg.set_viewport_size({'width': 390, 'height': 844})
+    pg.click('.tabs button[data-tab="liujing"]')
+    pg.wait_for_timeout(250)
     pg.click('.card[data-go="F001"]')
     pg.wait_for_timeout(300)
     pg.screenshot(path=os.path.join(BASE, 'site', 'shot-mobile.png'))
