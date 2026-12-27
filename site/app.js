@@ -89,7 +89,7 @@
     else if (k === 'B') sub = (o.main || '').slice(0, 60);
     else if (k === 'M') sub = (o.sym || '').slice(0, 60);
     else if (k === 'K') sub = (o.common || '').slice(0, 60);
-    else if (k === 'D') sub = [o.level, (o.line || '').slice(0, 46)].filter(Boolean).join(' · ');
+    else if (k === 'D') sub = [(o.level || '').replace(/\*\*/g, ''), (o.line || '').replace(/\*\*/g, '').replace(/"/g, '').slice(0, 44)].filter(Boolean).join(' · ');
     return '<div class="card" data-go="' + id + '"><div class="id">' + id + ' · ' + KIND[k] + '</div>' +
       '<div class="nm">' + esc(nm) + '</div><div class="sub">' + esc(sub) + '</div></div>';
   }
@@ -193,9 +193,11 @@
     duyao: function () {
       var h = '<p class="lead">毒藥禁忌層。藥卡回答「這味藥在本書做什麼」，這一層只回答三件事：會出什麼事、什麼情況不能用、本書哪幾個方在用。點開可看原文炮製。</p>';
       h += '<div class="note">總則：炮製即減毒；配伍制約是第二道保險；中病即止；劑量照原文但換算須再核藥典；孕婦與體虛是硬線；十八反在本書有一處原文例外（F078 附子粳米湯附子與半夏同方），並列記錄不改原文。</div>';
-      var lv = {}, order = [];
-      BY.D.forEach(function (o) { var l = o.level || '其他'; if (!lv[l]) { lv[l] = []; order.push(l); } lv[l].push(o); });
+      function lvKey(o) { var l = o.level || ''; if (l.indexOf('大毒') >= 0) return '大毒'; if (l.indexOf('小毒') >= 0) return '小毒'; if (l.indexOf('有毒') >= 0) return '有毒'; return '其他'; }
+      var lv = {}, order = ['大毒', '有毒', '小毒', '其他'];
+      BY.D.forEach(function (o) { var l = lvKey(o); (lv[l] = lv[l] || []).push(o); });
       order.forEach(function (l) {
+        if (!lv[l]) return;
         h += sec(l, lv[l].length + ' 味');
         h += cardList('D', lv[l]);
       });
@@ -271,13 +273,13 @@
     else if (k === 'B') sub = o.section || '';
     else if (k === 'M') sub = '十二經絡';
     else if (k === 'K') sub = '';
-    else if (k === 'D') sub = o.level || '';
+    else if (k === 'D') sub = (o.level || '').replace(/\*\*/g, '');
     else if (k === 'J') sub = '';
     var probe = sub.replace(/\s/g, '').slice(0, 8);
     if (probe && (o.raw || '').replace(/\s/g, '').indexOf(probe) >= 0) sub = '';
     var html = '<div class="bar"><button class="back" data-back="1">← 返回</button><span class="tag">' + TYPE_LABEL[k] + ' · ' + o.id + '</span></div>' +
       '<div class="body"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="belong">' + inline(sub) + '</div>' : '') +
-      md(o.raw) + relBlock(o.id, k, o) + '</div>';
+      md(k === 'D' ? String(o.raw).replace(/\n*-\s*本書出現：[^\n]*/g, '').replace(/\n*-{3,}\s*$/g, '') : o.raw) + relBlock(o.id, k, o) + '</div>';
     document.getElementById('sheet').innerHTML = html;
     document.getElementById('ov').classList.add('on');
     document.getElementById('ov').scrollTop = 0;
