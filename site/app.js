@@ -90,7 +90,8 @@
     else if (k === 'M') sub = (o.sym || '').slice(0, 60);
     else if (k === 'K') sub = (o.common || '').slice(0, 60);
     else if (k === 'D') sub = [(o.level || '').replace(/\*\*/g, ''), (o.line || '').replace(/\*\*/g, '').replace(/"/g, '').slice(0, 44)].filter(Boolean).join(' · ');
-    return '<div class="card" data-go="' + id + '"><div class="id">' + id + ' · ' + KIND[k] + '</div>' +
+    var kb = (k === 'D' && /慎用/.test(o.level || '')) ? '慎' : KIND[k];
+    return '<div class="card" data-go="' + id + '"><div class="id">' + id + ' · ' + kb + '</div>' +
       '<div class="nm">' + esc(nm) + '</div><div class="sub">' + esc(sub) + '</div></div>';
   }
 
