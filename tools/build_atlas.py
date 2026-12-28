@@ -231,9 +231,9 @@ for c in byk['B']:
 poisons = []
 for c in byk['D']:
     f = c['fields']
-    poisons.append({'id': c['id'], 'name': c['name'], 'level': f.get('毒性等級', ''),
-                    'symptom': f.get('中毒表現', ''), 'prep': f.get('炮製與煎法', ''),
-                    'taboo': f.get('配伍禁忌', ''), 'line': f.get('本書用法紅線', ''),
+    poisons.append({'id': c['id'], 'name': c['name'], 'level': f.get('毒性等級') or ('慎用（非毒）' if f.get('慎用理由') else ''),
+                    'symptom': f.get('中毒表現') or f.get('誤用後果', ''), 'prep': f.get('炮製與煎法') or f.get('原文劑量與用法', ''),
+                    'taboo': f.get('配伍禁忌') or f.get('禁忌人群與脈證', ''), 'line': f.get('本書用法紅線', ''),
                     'appear': f.get('本書出現', ''), 'raw': c['raw'],
                     'fids': sorted(set(FREF.findall(f.get('本書出現', '')) ))})
 

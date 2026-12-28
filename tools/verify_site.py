@@ -78,7 +78,7 @@ with sync_playwright() as p:
     # 4b 毒藥層
     pg.click('.tabs button[data-tab="duyao"]')
     pg.wait_for_timeout(250)
-    ck('毒藥頁 17 張', pg.eval_on_selector_all('.card', 'els=>els.length') == 17,
+    ck('毒藥頁 27 張（17 毒＋10 慎用）', pg.eval_on_selector_all('.card', 'els=>els.length') == 27,
        pg.eval_on_selector_all('.card', 'els=>els.length'))
     pg.click('.card[data-go="D002"]')
     pg.wait_for_timeout(300)
@@ -88,6 +88,11 @@ with sync_playwright() as p:
     pg.click('#sheet .rel .it[data-go="F046"]')
     pg.wait_for_timeout(300)
     ck('由毒藥卡跳 F046', '四逆湯' in pg.inner_text('#sheet'))
+    pg.click('[data-back]')
+    pg.wait_for_timeout(150)
+    pg.click('.card[data-go="D026"]')
+    pg.wait_for_timeout(300)
+    ck('D026 石膏慎用卡', '慎用理由' in pg.inner_text('#sheet'))
     pg.click('[data-back]')
     pg.wait_for_timeout(150)
 

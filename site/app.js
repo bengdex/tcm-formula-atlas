@@ -191,10 +191,10 @@
       return h + cardList('K', BY.K);
     },
     duyao: function () {
-      var h = '<p class="lead">毒藥禁忌層。藥卡回答「這味藥在本書做什麼」，這一層只回答三件事：會出什麼事、什麼情況不能用、本書哪幾個方在用。點開可看原文炮製。</p>';
+      var h = '<p class="lead">毒藥與慎用藥。藥卡回答「這味藥在本書做什麼」，這一層只回答三件事：會出什麼事、什麼情況不能用、本書哪幾個方在用。前 17 味是毒（有硬性炮製或劑量紅線），後 10 味是慎用（錯在劑量配伍層）。點開可看原文炮製。</p>';
       h += '<div class="note">總則：炮製即減毒；配伍制約是第二道保險；中病即止；劑量照原文但換算須再核藥典；孕婦與體虛是硬線；十八反在本書有一處原文例外（F078 附子粳米湯附子與半夏同方），並列記錄不改原文。</div>';
-      function lvKey(o) { var l = o.level || ''; if (l.indexOf('大毒') >= 0) return '大毒'; if (l.indexOf('小毒') >= 0) return '小毒'; if (l.indexOf('有毒') >= 0) return '有毒'; return '其他'; }
-      var lv = {}, order = ['大毒', '有毒', '小毒', '其他'];
+      function lvKey(o) { var l = o.level || ''; if (l.indexOf('慎用') >= 0) return '慎用（非毒）'; if (l.indexOf('大毒') >= 0) return '大毒'; if (l.indexOf('小毒') >= 0) return '小毒'; if (l.indexOf('有毒') >= 0) return '有毒'; return '其他'; }
+      var lv = {}, order = ['大毒', '有毒', '小毒', '慎用（非毒）', '其他'];
       BY.D.forEach(function (o) { var l = lvKey(o); (lv[l] = lv[l] || []).push(o); });
       order.forEach(function (l) {
         if (!lv[l]) return;
