@@ -114,6 +114,12 @@ with sync_playwright() as p:
     pg.click('.card[data-go="F181"]'); pg.wait_for_timeout(300)
     ck('V11 F181 溫經湯詳情', '吳茱萸' in pg.inner_text('#sheet') and '三兩' in pg.inner_text('#sheet'))
     ck('F181 詳情含芎藭與阿膠', '芎藭' in pg.inner_text('#sheet') and '阿膠' in pg.inner_text('#sheet'))
+    pg.click('[data-back]'); pg.wait_for_timeout(200)
+    pg.click('.card[data-go="F200"]'); pg.wait_for_timeout(350)
+    ck('V11 F200 十棗湯（芫花大戟）', '芫花' in pg.inner_text('#sheet') and '大戟' in pg.inner_text('#sheet'))
+    pg.click('[data-back]'); pg.wait_for_timeout(200)
+    pg.click('.card[data-go="F210"]'); pg.wait_for_timeout(350)
+    ck('V11 F210 黃土湯（灶中黃土）', '灶中黃土' in pg.inner_text('#sheet') or '灶心土' in pg.inner_text('#sheet'))
     pg.click('[data-back]')
     pg.wait_for_timeout(150)
 
