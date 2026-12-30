@@ -100,16 +100,18 @@ with sync_playwright() as p:
     pg.click('[data-back]')
     pg.wait_for_timeout(150)
 
-    # 4c 鑑別層 21 張
+    # 4c 鑑別層 30 張
     pg.click('.tabs button[data-tab="jianbie"]')
     pg.wait_for_timeout(250)
-    ck('鑑別層 21 張', pg.eval_on_selector_all('.card', 'els=>els.length') == 21,
+    ck('鑑別層 30 張', pg.eval_on_selector_all('.card', 'els=>els.length') == 30,
        pg.eval_on_selector_all('.card', 'els=>els.length'))
     pg.click('.card[data-go="K016"]')
     pg.wait_for_timeout(300)
     ck('K016 詳情有分野表', '大青龍' in pg.inner_text('#sheet'))
-    pg.click('[data-back]')
-    pg.wait_for_timeout(180)
+    pg.click('[data-back]'); pg.wait_for_timeout(200)
+    pg.click('.card[data-go="K025"]'); pg.wait_for_timeout(350)
+    ck('K025 苓甘四步鏈', '去桂' in pg.inner_text('#sheet') and '杏仁' in pg.inner_text('#sheet'))
+    pg.click('[data-back]'); pg.wait_for_timeout(180)
     pg.click('.tabs button[data-tab="jingui"]'); pg.wait_for_timeout(250)
     pg.click('.card[data-go="F181"]'); pg.wait_for_timeout(300)
     ck('V11 F181 溫經湯詳情', '吳茱萸' in pg.inner_text('#sheet') and '三兩' in pg.inner_text('#sheet'))
