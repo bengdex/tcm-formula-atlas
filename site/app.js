@@ -119,6 +119,264 @@
   }
   function sec(t, extra) { return '<h2 class="sec">' + esc(t) + (extra ? '<span class="pill">' + esc(extra) + '</span>' : '') + '</h2>'; }
 
+
+  /* ---------- 複習（SRS） ---------- */
+  var INTERVAL = [1, 3, 5, 7, 14, 28];
+  var SRSKEY = 'tfa-srs-v1';
+  var SRS = (function () {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(SRSKEY) || 'null'); } catch (e) { d = null; }
+    if (!d || d.v !== 1 || !d.items) d = { v: 1, items: {}, conf: { quota: 10 }, day: { d: '', n: 0 } };
+    if (!d.conf) d.conf = { quota: 10 };
+    if (!d.day) d.day = { d: '', n: 0 };
+    return d;
+  })();
+  function ssave() { try { localStorage.setItem(SRSKEY, JSON.stringify(SRS)); } catch (e) { } }
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(dt) { return dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()); }
+  function today() { return ymd(new Date()); }
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return ymd(d); }
+  var QUOTA_CHOICES = [5, 10, 20, 30];
+  var UIQ = { mode: 'idle', queue: [], i: 0, cur: null, picked: [], answered: false, ok: false };
+
+  var POOL = null;
+  function pool() {
+    if (POOL) return POOL;
+    POOL = [];
+    (D.formulas || []).forEach(function (f) {
+      if ((f.herbs || []).length >= 2) POOL.push({ key: f.id + '|composition', kind: 'F', field: 'composition', o: f });
+      if (f.indication) POOL.push({ key: f.id + '|indication', kind: 'F', field: 'indication', o: f });
+    });
+    (D.patterns || []).forEach(function (z) {
+      if ((z.fids || []).length) POOL.push({ key: z.id + '|rep', kind: 'Z', field: 'rep', o: z });
+    });
+    return POOL;
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function fname(o) { return (o && (o.short || o.name)) || ''; }
+  function flat(s) { return String(s == null ? '' : s).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim(); }
+  function herbNames(f) { return (f.herbs || []).map(function (x) { return x.herb; }); }
+  function keyHerbs(f) {
+    var hs = (f.herbs || []).slice(), jun = [], rest = [];
+    hs.forEach(function (x) { if (/君/.test(x.role || '')) jun.push(x); else rest.push(x); });
+    var want = Math.min(3, Math.max(2, hs.length));
+    return jun.concat(rest).slice(0, want);
+  }
+  function distractorHerbs(f, n) {
+    var own = herbNames(f), cand = [];
+    function eat(list) {
+      list.forEach(function (x) {
+        herbNames(x).forEach(function (h) { if (own.indexOf(h) < 0 && cand.indexOf(h) < 0) cand.push(h); });
+      });
+    }
+    eat((D.formulas || []).filter(function (x) { return x.layer === f.layer && x.id !== f.id; }));
+    if (cand.length < n) eat((D.formulas || []).filter(function (x) { return x.id !== f.id; }));
+    return shuffle(cand).slice(0, n);
+  }
+  function distractorInd(f, n) {
+    var out = [], used = [flat(f.indication).slice(0, 46)];
+    function eat(list) {
+      shuffle(list.slice()).forEach(function (x) {
+        if (out.length >= n) return;
+        var s = flat(x.indication).slice(0, 46);
+        if (s && used.indexOf(s) < 0) { out.push(s); used.push(s); }
+      });
+    }
+    eat((D.formulas || []).filter(function (x) { return x.layer === f.layer && x.id !== f.id && x.indication; }));
+    if (out.length < n) eat((D.formulas || []).filter(function (x) { return x.id !== f.id && x.indication; }));
+    return out;
+  }
+  function distractorFNames(z, n) {
+    var ownF = (z.fids || [])[0], ownName = ownF && IDX[ownF] ? fname(IDX[ownF].o) : '';
+    var out = [], used = [ownName];
+    function eat(list) {
+      shuffle(list.slice()).forEach(function (x) {
+        if (out.length >= n) return;
+        var e = IDX[(x.fids || [])[0]];
+        if (!e) return;
+        var nm = fname(e.o);
+        if (nm && used.indexOf(nm) < 0) { out.push(nm); used.push(nm); }
+      });
+    }
+    eat((D.patterns || []).filter(function (x) { return x.layer === z.layer && x.id !== z.id && (x.fids || []).length; }));
+    if (out.length < n) eat((D.patterns || []).filter(function (x) { return x.id !== z.id && (x.fids || []).length; }));
+    return out;
+  }
+  function makeQuestion(p) {
+    var o = p.o, q = { key: p.key, kind: p.kind, field: p.field, card: o.id, multi: false, stem: '', hint: '', options: [], correct: [], answerText: '' };
+    if (p.field === 'composition') {
+      var keys = keyHerbs(o), kn = keys.map(function (x) { return x.herb; });
+      var dis = distractorHerbs(o, Math.max(3, 6 - kn.length));
+      var all = shuffle(kn.concat(dis));
+      q.multi = true;
+      q.stem = '下列藥味，哪些屬於「' + fname(o) + '」？';
+      q.hint = '多選，選完按「確認」。本方共 ' + (o.herbs || []).length + ' 味，只問其中 ' + kn.length + ' 味。';
+      q.options = all;
+      q.correct = kn.map(function (n2) { return all.indexOf(n2); });
+      q.answerText = '本方含：' + kn.join('、');
+    } else if (p.field === 'indication') {
+      var right = flat(o.indication).slice(0, 46);
+      var ds = distractorInd(o, 3);
+      var all2 = shuffle([right].concat(ds));
+      q.stem = '「' + fname(o) + '」的主治是下列哪一項？';
+      q.hint = '單選。';
+      q.options = all2;
+      q.correct = [all2.indexOf(right)];
+      q.answerText = '主治：' + right;
+    } else {
+      var z = o, f0 = IDX[(z.fids || [])[0]], rn = f0 ? fname(f0.o) : '';
+      var ds2 = distractorFNames(z, 3);
+      var all3 = shuffle([rn].concat(ds2));
+      q.stem = '主症「' + flat(z.main) + '」（脈 ' + flat(z.pulse) + '）應取下列哪一方？';
+      q.hint = '單選。';
+      q.options = all3;
+      q.correct = [all3.indexOf(rn)];
+      q.answerText = '代表方：' + rn;
+    }
+    return q;
+  }
+  function buildQueue(n) {
+    var t = today(), due = [], fresh = [];
+    pool().forEach(function (p) {
+      var it = SRS.items[p.key];
+      if (!it) fresh.push(p); else if (it.due <= t) due.push(p);
+    });
+    due.sort(function (a, b) {
+      var A = SRS.items[a.key], B = SRS.items[b.key];
+      return (A.lv - B.lv) || (B.wrong - A.wrong) || (A.due < B.due ? -1 : 1);
+    });
+    var q = due.slice(0, n);
+    var f1 = fresh.filter(function (p) { return p.kind === 'F'; });
+    var f2 = fresh.filter(function (p) { return p.kind === 'Z'; });
+    var i = 0, j = 0;
+    while (q.length < n && (i < f1.length || j < f2.length)) {
+      if (i < f1.length) q.push(f1[i++]);
+      if (q.length < n && j < f2.length) q.push(f2[j++]);
+    }
+    return q;
+  }
+  function record(key, field, ok) {
+    var it = SRS.items[key] || (SRS.items[key] = { lv: 0, due: today(), last: '', wrong: 0, wrongField: {} });
+    it.last = today();
+    if (ok) { it.lv = Math.min(5, it.lv + 1); it.due = addDays(INTERVAL[it.lv]); }
+    else {
+      it.lv = Math.max(0, it.lv - 1); it.due = addDays(1); it.wrong++;
+      it.wrongField[field] = (it.wrongField[field] || 0) + 1;
+    }
+    if (SRS.day.d !== today()) { SRS.day.d = today(); SRS.day.n = 0; }
+    SRS.day.n++;
+    ssave();
+  }
+  function srsDue() { var t = today(), n = 0; pool().forEach(function (p) { var it = SRS.items[p.key]; if (it && it.due <= t) n++; }); return n; }
+  function srsNew() { var n = 0; pool().forEach(function (p) { if (!SRS.items[p.key]) n++; }); return n; }
+  function srsLv(pred) { var n = 0; Object.keys(SRS.items).forEach(function (k) { if (pred(SRS.items[k])) n++; }); return n; }
+
+  function srsSummary() {
+    var quota = SRS.conf.quota || 10;
+    var dn = SRS.day.d === today() ? SRS.day.n : 0;
+    var l0 = srsLv(function (i) { return i.lv <= 1; });
+    var l1 = srsLv(function (i) { return i.lv === 2 || i.lv === 3; });
+    var l2 = srsLv(function (i) { return i.lv >= 4; });
+    var h = '<p class="lead">複習層。題目即時由本站資料生成，不預存題庫；答對升一級、答錯降一級，間隔為 1、3、5、7、14、28 天。熟練度只存本機瀏覽器。</p>';
+    h += '<div class="srs-box"><div class="srs-num"><b>' + srsDue() + '</b><span>到期待複習</span></div>' +
+      '<div class="srs-num"><b>' + srsNew() + '</b><span>尚未複習</span></div>' +
+      '<div class="srs-num"><b>' + dn + ' / ' + quota + '</b><span>今日已答</span></div></div>';
+    h += '<div class="srs-act"><button class="srs-btn" data-srs="start">開始複習</button>' +
+      '<span class="srs-quota">每日配額：' + QUOTA_CHOICES.map(function (n) {
+        return '<button class="srs-q' + (n === quota ? ' on' : '') + '" data-srs="quota" data-arg="' + n + '">' + n + '</button>';
+      }).join('') + '</span></div>';
+    h += '<div class="srs-lv"><span>未掌握 ' + l0 + '</span><span>待確認 ' + l1 + '</span><span>已掌握 ' + l2 + '</span></div>';
+    var wrongs = Object.keys(SRS.items).map(function (k) { return { k: k, it: SRS.items[k] }; })
+      .filter(function (x) { return x.it.wrong > 0; })
+      .sort(function (a, b) { return b.it.wrong - a.it.wrong; }).slice(0, 10);
+    if (wrongs.length) {
+      h += sec('錯題熱點', '前 ' + wrongs.length + ' 張');
+      h += '<div class="grp">' + wrongs.map(function (x) {
+        var cid = x.k.split('|')[0], e = IDX[cid], nm = e ? e.o.name : cid;
+        return '<div class="it" data-go="' + cid + '"><span class="mono">' + cid + '</span><span>' + esc(nm) + '</span>' +
+          '<span class="why">錯 ' + x.it.wrong + ' 次 · 熟練 ' + x.it.lv + '</span></div>';
+      }).join('') + '</div>';
+    }
+    h += '<p class="srs-reset"><button class="srs-link" data-srs="reset">清空全部複習紀錄</button></p>';
+    return h;
+  }
+  function srsQuiz() {
+    var q = UIQ.cur, n = UIQ.queue.length, i = UIQ.i + 1;
+    var h = '<div class="srs-head"><span>第 ' + i + ' / ' + n + ' 題</span><span class="tag">' + KIND[q.kind] + ' · ' + q.card + '</span></div>';
+    h += '<div class="srs-stem">' + esc(q.stem) + '</div><div class="srs-hint">' + esc(q.hint) + '</div>';
+    h += '<div class="srs-opts">' + q.options.map(function (t, idx) {
+      var cls = 'srs-opt';
+      if (UIQ.answered) {
+        if (q.correct.indexOf(idx) >= 0) cls += ' ok';
+        else if (UIQ.picked.indexOf(idx) >= 0) cls += ' no';
+      } else if (UIQ.picked.indexOf(idx) >= 0) cls += ' sel';
+      return '<button class="' + cls + '" data-opt="' + idx + '">' + esc(t) + '</button>';
+    }).join('') + '</div>';
+    if (!UIQ.answered && q.multi) h += '<div class="srs-act"><button class="srs-btn" data-srs="submit">確認</button></div>';
+    if (UIQ.answered) {
+      h += '<div class="srs-res ' + (UIQ.ok ? 'ok' : 'no') + '">' + (UIQ.ok ? '答對' : '答錯') + '　' + esc(q.answerText) + '</div>';
+      h += '<div class="srs-act"><button class="srs-btn" data-srs="next">' + (i >= n ? '完成' : '下一題') + '</button>' +
+        '<span class="srs-quota"><span class="chip" data-go="' + q.card + '">' + q.card + ' 看原卡</span></span></div>';
+    }
+    return h;
+  }
+  function srsDone() {
+    return '<div class="srs-done"><h2>這一輪做完了</h2><p>共 ' + UIQ.queue.length + ' 題，熟練度與到期日已更新。明日的到期卡會自動排進來。</p>' +
+      '<div class="srs-act"><button class="srs-btn" data-srs="again">再來一輪</button>' +
+      '<button class="srs-q" data-srs="home">回到複習首頁</button></div></div>';
+  }
+  function answer(idx) {
+    if (UIQ.answered || !UIQ.cur) return;
+    var q = UIQ.cur;
+    if (q.multi) {
+      var k = UIQ.picked.indexOf(idx);
+      if (k >= 0) UIQ.picked.splice(k, 1); else UIQ.picked.push(idx);
+      render(); return;
+    }
+    UIQ.picked = [idx]; UIQ.answered = true;
+    UIQ.ok = q.correct.indexOf(idx) >= 0;
+    record(q.key, q.field, UIQ.ok);
+    render();
+  }
+  function submitMulti() {
+    if (UIQ.answered || !UIQ.cur || !UIQ.cur.multi) return;
+    var q = UIQ.cur;
+    var a = UIQ.picked.slice().sort(function (x, y) { return x - y; });
+    var b = q.correct.slice().sort(function (x, y) { return x - y; });
+    UIQ.answered = true;
+    UIQ.ok = a.length > 0 && a.join(',') === b.join(',');
+    record(q.key, q.field, UIQ.ok);
+    render();
+  }
+  function nextQ() {
+    UIQ.i++;
+    if (UIQ.i >= UIQ.queue.length) { UIQ.mode = 'done'; UIQ.cur = null; }
+    else { UIQ.cur = makeQuestion(UIQ.queue[UIQ.i]); UIQ.picked = []; UIQ.answered = false; UIQ.ok = false; }
+    render();
+  }
+  function srsAction(a, arg) {
+    if (a === 'start' || a === 'again') {
+      var qs = buildQueue(SRS.conf.quota || 10);
+      if (!qs.length) { UIQ.mode = 'idle'; UIQ.queue = []; UIQ.cur = null; render(); return; }
+      UIQ.mode = 'quiz'; UIQ.queue = qs; UIQ.i = 0;
+      UIQ.cur = makeQuestion(qs[0]); UIQ.picked = []; UIQ.answered = false; UIQ.ok = false;
+      render(); return;
+    }
+    if (a === 'quota') { SRS.conf.quota = parseInt(arg, 10) || 10; ssave(); render(); return; }
+    if (a === 'submit') { submitMulti(); return; }
+    if (a === 'next') { nextQ(); return; }
+    if (a === 'home') { UIQ.mode = 'idle'; UIQ.cur = null; render(); return; }
+    if (a === 'reset') {
+      if (window.confirm('清空全部複習紀錄？此動作無法復原。')) {
+        SRS.items = {}; SRS.day = { d: '', n: 0 }; ssave(); UIQ.mode = 'idle'; UIQ.cur = null; render();
+      }
+      return;
+    }
+  }
+
   /* ---------- 各頁籤 ---------- */
   var VIEWS = {
     liujing: function () {
@@ -212,6 +470,11 @@
         h += cardList('Y', m[c]);
       });
       return h;
+    },
+    fuxi: function () {
+      if (UIQ.mode === 'quiz' && UIQ.cur) return srsQuiz();
+      if (UIQ.mode === 'done') return srsDone();
+      return srsSummary();
     }
   };
 
@@ -351,6 +614,10 @@
 
   /* ---------- 事件 ---------- */
   document.addEventListener('click', function (ev) {
+    var ob = ev.target.closest('[data-opt]');
+    if (ob) { answer(parseInt(ob.getAttribute('data-opt'), 10)); return; }
+    var sb = ev.target.closest('[data-srs]');
+    if (sb) { srsAction(sb.getAttribute('data-srs'), sb.getAttribute('data-arg')); return; }
     var t = ev.target.closest('[data-go]');
     if (t) { openCard(t.getAttribute('data-go'), true); return; }
     if (ev.target.closest('[data-back]')) { closeCard(); return; }

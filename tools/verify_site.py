@@ -125,6 +125,42 @@ with sync_playwright() as p:
     pg.click('[data-back]')
     pg.wait_for_timeout(150)
 
+
+    # 4d 複習層
+    pg.evaluate("try{localStorage.removeItem('tfa-srs-v1')}catch(e){}")
+    pg.reload(); pg.wait_for_timeout(700)
+    pg.click('.tabs button[data-tab="fuxi"]')
+    pg.wait_for_timeout(300)
+    ck('複習頁三個統計格', pg.eval_on_selector_all('.srs-num', 'els=>els.length') == 3)
+    ck('複習頁有開始鈕', pg.query_selector('[data-srs="start"]') is not None)
+    ck('尚未複習計數 > 600', int(pg.inner_text('.srs-num:nth-child(2) b')) > 600,
+       pg.inner_text('.srs-num:nth-child(2) b'))
+    pg.click('[data-srs="start"]')
+    pg.wait_for_timeout(300)
+    ck('出題有題幹', pg.query_selector('.srs-stem') is not None)
+    nopt = pg.eval_on_selector_all('.srs-opt', 'els=>els.length')
+    ck('選項 >= 4', nopt >= 4, nopt)
+    pg.click('.srs-opt')
+    pg.wait_for_timeout(200)
+    if pg.query_selector('[data-srs="submit"]'):
+        pg.click('[data-srs="submit"]')
+        pg.wait_for_timeout(250)
+    ck('作答後有判分區', pg.query_selector('.srs-res') is not None)
+    st = pg.evaluate("JSON.parse(localStorage.getItem('tfa-srs-v1')||'{}')")
+    ck('答題寫入本機紀錄', len(st.get('items', {})) == 1, len(st.get('items', {})))
+    item = list(st.get('items', {}).values())[0] if st.get('items') else {}
+    ck('紀錄含六欄', all(k in item for k in ('lv', 'due', 'last', 'wrong')), item)
+    pg.click('[data-srs="next"]')
+    pg.wait_for_timeout(300)
+    ck('下一題已出', pg.query_selector('.srs-stem') is not None)
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-srs.png'))
+    pg.set_viewport_size({'width': 390, 'height': 844})
+    pg.wait_for_timeout(200)
+    ck('複習頁手機無溢出', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 2'),
+       pg.evaluate('document.documentElement.scrollWidth'))
+    pg.screenshot(path=os.path.join(BASE, 'site', 'shot-srs-mobile.png'))
+    pg.set_viewport_size({'width': 1280, 'height': 900})
+
     # 5 手機寬度
     pg.set_viewport_size({'width': 390, 'height': 844})
     pg.click('.tabs button[data-tab="liujing"]')
