@@ -161,6 +161,43 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(BASE, 'site', 'shot-srs-mobile.png'))
     pg.set_viewport_size({'width': 1280, 'height': 900})
 
+    # 4e 複習第二段：鑑別題＋藥卡題＋毒藥卡題
+    pg.evaluate("try{localStorage.removeItem('tfa-srs-v1')}catch(e){}")
+    pg.reload(); pg.wait_for_timeout(700)
+    pg.click('.tabs button[data-tab="fuxi"]'); pg.wait_for_timeout(300)
+    npool = pg.evaluate("window.TFA_SRS.pool().length")
+    ck('題池 > 1000 項', npool > 1000, npool)
+    kc = pg.evaluate("(function(){var c={};window.TFA_SRS.pool().forEach(function(x){c[x.kind]=(c[x.kind]||0)+1});return c})()")
+    ck('題池含鑑別題 > 90', kc.get('K', 0) > 90, kc)
+    ck('題池含藥卡題 > 300', kc.get('Y', 0) > 300, kc.get('Y'))
+    ck('題池含毒藥題 27', kc.get('D', 0) == 27, kc.get('D'))
+    pg.click('[data-srs="quota"][data-arg="30"]'); pg.wait_for_timeout(250)
+    ck('配額可切 30', pg.evaluate("JSON.parse(localStorage.getItem('tfa-srs-v1')||'{}').conf.quota") == 30)
+    pg.click('[data-srs="start"]'); pg.wait_for_timeout(350)
+    seen, optcnt = [], {}
+    for t in range(6):
+        kd = pg.evaluate("window.TFA_SRS.uiq.cur.kind")
+        seen.append(kd)
+        no = pg.eval_on_selector_all('.srs-opt', 'els=>els.length')
+        optcnt[kd] = no
+        if kd == 'K':
+            pg.screenshot(path=os.path.join(BASE, 'site', 'shot-srs-k.png'))
+        if kd == 'D':
+            pg.screenshot(path=os.path.join(BASE, 'site', 'shot-srs-d.png'))
+        pg.click('.srs-opt'); pg.wait_for_timeout(180)
+        if pg.query_selector('[data-srs="submit"]'):
+            pg.click('[data-srs="submit"]'); pg.wait_for_timeout(220)
+        ck('第 ' + str(t + 1) + ' 題有判分', pg.query_selector('.srs-res') is not None)
+        pg.click('[data-srs="next"]'); pg.wait_for_timeout(320)
+    ck('首題為方卡題', seen[0] == 'F', seen)
+    ck('六題內五類輪轉齊出', sorted(set(seen)) == ['D', 'F', 'K', 'Y', 'Z'] or len(set(seen)) >= 4, seen)
+    ck('毒藥題為固定四項', optcnt.get('D', 0) == 4, optcnt)
+    ck('鑑別題選項 2-4 項', 2 <= optcnt.get('K', 0) <= 4, optcnt)
+    ck('藥卡題選項 4 項', optcnt.get('Y', 0) == 4, optcnt)
+    ck('題幹文字非空', pg.evaluate("(document.querySelector('.srs-stem')||{}).innerText ? document.querySelector('.srs-stem').innerText.length > 4 : false"))
+    st2 = pg.evaluate("JSON.parse(localStorage.getItem('tfa-srs-v1')||'{}')")
+    ck('六題全寫入紀錄', len(st2.get('items', {})) >= 6, len(st2.get('items', {})))
+
     # 5 手機寬度
     pg.set_viewport_size({'width': 390, 'height': 844})
     pg.click('.tabs button[data-tab="liujing"]')

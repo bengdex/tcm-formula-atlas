@@ -139,7 +139,63 @@
   var QUOTA_CHOICES = [5, 10, 20, 30];
   var UIQ = { mode: 'idle', queue: [], i: 0, cur: null, picked: [], answered: false, ok: false };
 
-  var POOL = null;
+  var POOL = null, CLSS = null;
+  function kTable(raw) {
+    var head = null, rows = [], lines = String(raw || '').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim();
+      if (l.charAt(0) !== '|') continue;
+      if (/^\|[\s:|-]+\|$/.test(l)) continue;
+      var c = l.replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (x) { return x.trim(); });
+      if (!head) head = c; else rows.push(c);
+    }
+    return { head: head, rows: rows };
+  }
+  function kDesc(k, fid) {
+    var t = kTable(k.raw), head = t.head, i;
+    if (head && head.length) {
+      if (/維度/.test(head[0] || '')) {
+        var j = (k.fids || []).indexOf(fid) + 1;
+        if (j > 0) {
+          var vals = [];
+          t.rows.forEach(function (r) {
+            var v = flat(r[j] || '');
+            if (v.length > 2 && vals.indexOf(v) < 0) vals.push(v);
+          });
+          if (vals.length) return vals.slice(0, 2).join('；');
+        }
+      } else {
+        var row = null;
+        t.rows.forEach(function (r) { if (r && r[0] && r[0].indexOf(fid) >= 0) row = r; });
+        if (row) {
+          var ci = -1;
+          for (i = 0; i < head.length; i++) { if (head[i].indexOf('主症') >= 0) { ci = i; break; } }
+          if (ci < 0) for (i = 0; i < head.length; i++) { if (/症/.test(head[i])) { ci = i; break; } }
+          if (ci < 0) for (i = 0; i < head.length; i++) { if (/依據|關鍵|性質|部位/.test(head[i])) { ci = i; break; } }
+          if (ci < 0) ci = 1;
+          var v2 = flat(row[ci] || '');
+          if (v2.length >= 6) return v2;
+        }
+      }
+    }
+    var e = IDX[fid];
+    return e ? flat(e.o.indication || '').slice(0, 60) : '';
+  }
+  function dLevel(o) {
+    var l = flat(o.level || '');
+    if (l.indexOf('慎用') >= 0) return '慎用（非毒）';
+    if (l.indexOf('大毒') >= 0) return '大毒';
+    if (l.indexOf('小毒') >= 0) return '小毒';
+    if (l.indexOf('有毒') >= 0) return '有毒';
+    return '其他';
+  }
+  function clss() {
+    if (!CLSS) {
+      CLSS = [];
+      (D.herbs || []).forEach(function (y) { if (y.cls && CLSS.indexOf(y.cls) < 0) CLSS.push(y.cls); });
+    }
+    return CLSS;
+  }
   function pool() {
     if (POOL) return POOL;
     POOL = [];
@@ -150,8 +206,24 @@
     (D.patterns || []).forEach(function (z) {
       if ((z.fids || []).length) POOL.push({ key: z.id + '|rep', kind: 'Z', field: 'rep', o: z });
     });
+    (D.diffs || []).forEach(function (k) {
+      var fids = (k.fids || []).slice();
+      if (fids.length < 2) return;
+      fids.forEach(function (fid) {
+        var d = kDesc(k, fid);
+        if (d && d.length >= 6) POOL.push({ key: k.id + '|m:' + fid, kind: 'K', field: 'm', o: k, fid: fid, desc: d.slice(0, 56) });
+      });
+    });
+    (D.herbs || []).forEach(function (y) {
+      if (y.cls) POOL.push({ key: y.id + '|cls', kind: 'Y', field: 'cls', o: y });
+      if (y.effect) POOL.push({ key: y.id + '|effect', kind: 'Y', field: 'effect', o: y });
+    });
+    (D.poisons || []).forEach(function (d) {
+      if (dLevel(d) !== '其他') POOL.push({ key: d.id + '|dlevel', kind: 'D', field: 'dlevel', o: d });
+    });
     return POOL;
   }
+  function eff3(o) { return flat(o.effect || '').split('、').slice(0, 3).join('、'); }
   function shuffle(a) {
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
@@ -226,6 +298,49 @@
       q.options = all2;
       q.correct = [all2.indexOf(right)];
       q.answerText = '主治：' + right;
+    } else if (p.field === 'm') {
+      var mem = (p.o.fids || []).slice();
+      var rightN = IDX[p.fid] ? fname(IDX[p.fid].o) : p.fid;
+      var others = mem.map(function (id) { return IDX[id] ? fname(IDX[id].o) : id; }).filter(function (x) { return x !== rightN; });
+      var opts = shuffle([rightN].concat(shuffle(others).slice(0, Math.min(3, others.length))));
+      q.stem = '主症「' + p.desc + '」屬下列哪一方？';
+      q.hint = '單選。選項皆為 ' + p.o.id + ' 這組的同族成員。';
+      q.options = opts;
+      q.correct = [opts.indexOf(rightN)];
+      q.answerText = '本方：' + rightN + '（' + p.fid + '）';
+    } else if (p.field === 'cls') {
+      var rc = flat(o.cls);
+      var othersCls = clss().filter(function (c) { return c !== rc; });
+      var opts2 = shuffle([rc].concat(shuffle(othersCls).slice(0, 3)));
+      q.stem = '「' + o.name + '」的藥類（教材分類口徑）是？';
+      q.hint = '單選。';
+      q.options = opts2;
+      q.correct = [opts2.indexOf(rc)];
+      q.answerText = '藥類：' + rc;
+    } else if (p.field === 'effect') {
+      var re = eff3(o);
+      var same = (D.herbs || []).filter(function (x) { return x.id !== o.id && x.cls === o.cls && x.effect; });
+      var cand = same.length >= 3 ? same : (D.herbs || []).filter(function (x) { return x.id !== o.id && x.effect; });
+      var dse = [], usede = [re];
+      shuffle(cand.slice()).forEach(function (x) {
+        if (dse.length >= 3) return;
+        var t2 = eff3(x);
+        if (t2 && usede.indexOf(t2) < 0) { dse.push(t2); usede.push(t2); }
+      });
+      var opts3 = shuffle([re].concat(dse));
+      q.stem = '「' + o.name + '」的功效是？';
+      q.hint = '單選。干擾項取自同一藥類的其他藥。';
+      q.options = opts3;
+      q.correct = [opts3.indexOf(re)];
+      q.answerText = '功效：' + re;
+    } else if (p.field === 'dlevel') {
+      var lv = dLevel(o), all4 = ['大毒', '有毒', '小毒', '慎用（非毒）'];
+      var opts4 = shuffle(all4.slice());
+      q.stem = '「' + o.name + '」在本書歸為哪一等級？';
+      q.hint = '單選。以原卡等級為準（生品與炮製品可能不同）。';
+      q.options = opts4;
+      q.correct = [opts4.indexOf(lv)];
+      q.answerText = '等級：' + lv;
     } else {
       var z = o, f0 = IDX[(z.fids || [])[0]], rn = f0 ? fname(f0.o) : '';
       var ds2 = distractorFNames(z, 3);
@@ -249,12 +364,18 @@
       return (A.lv - B.lv) || (B.wrong - A.wrong) || (A.due < B.due ? -1 : 1);
     });
     var q = due.slice(0, n);
-    var f1 = fresh.filter(function (p) { return p.kind === 'F'; });
-    var f2 = fresh.filter(function (p) { return p.kind === 'Z'; });
-    var i = 0, j = 0;
-    while (q.length < n && (i < f1.length || j < f2.length)) {
-      if (i < f1.length) q.push(f1[i++]);
-      if (q.length < n && j < f2.length) q.push(f2[j++]);
+    var groups = {}, pos = {};
+    fresh.forEach(function (p) { (groups[p.kind] = groups[p.kind] || []).push(p); });
+    var order = ['F', 'Z', 'K', 'Y', 'D'];
+    while (q.length < n) {
+      var added = false;
+      for (var oi = 0; oi < order.length && q.length < n; oi++) {
+        var g = groups[order[oi]];
+        if (!g) continue;
+        var j = pos[order[oi]] || 0;
+        if (j < g.length) { q.push(g[j]); pos[order[oi]] = j + 1; added = true; }
+      }
+      if (!added) break;
     }
     return q;
   }
@@ -639,6 +760,8 @@
     var id = location.hash.replace('#', '');
     if (id && IDX[id]) openCard(id, false);
   });
+
+  window.TFA_SRS = { pool: pool, srs: SRS, uiq: UIQ };
 
   /* ---------- 起 ---------- */
   var c = D.meta.counts;
