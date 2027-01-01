@@ -189,10 +189,16 @@
     if (l.indexOf('有毒') >= 0) return '有毒';
     return '其他';
   }
+  function clsName(c) {
+    return String(c || '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim();
+  }
   function clss() {
     if (!CLSS) {
       CLSS = [];
-      (D.herbs || []).forEach(function (y) { if (y.cls && CLSS.indexOf(y.cls) < 0) CLSS.push(y.cls); });
+      (D.herbs || []).forEach(function (y) {
+        var n = clsName(y.cls);
+        if (n && n.indexOf('其他') < 0 && CLSS.indexOf(n) < 0) CLSS.push(n);
+      });
     }
     return CLSS;
   }
@@ -215,7 +221,7 @@
       });
     });
     (D.herbs || []).forEach(function (y) {
-      if (y.cls) POOL.push({ key: y.id + '|cls', kind: 'Y', field: 'cls', o: y });
+      if (y.cls && clsName(y.cls).indexOf('其他') < 0) POOL.push({ key: y.id + '|cls', kind: 'Y', field: 'cls', o: y });
       if (y.effect) POOL.push({ key: y.id + '|effect', kind: 'Y', field: 'effect', o: y });
     });
     (D.poisons || []).forEach(function (d) {
@@ -309,7 +315,7 @@
       q.correct = [opts.indexOf(rightN)];
       q.answerText = '本方：' + rightN + '（' + p.fid + '）';
     } else if (p.field === 'cls') {
-      var rc = flat(o.cls);
+      var rc = clsName(flat(o.cls));
       var othersCls = clss().filter(function (c) { return c !== rc; });
       var opts2 = shuffle([rc].concat(shuffle(othersCls).slice(0, 3)));
       q.stem = '「' + o.name + '」的藥類（教材分類口徑）是？';
