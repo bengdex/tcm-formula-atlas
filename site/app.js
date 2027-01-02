@@ -207,6 +207,8 @@
     POOL = [];
     (D.formulas || []).forEach(function (f) {
       if ((f.herbs || []).length >= 2) POOL.push({ key: f.id + '|composition', kind: 'F', field: 'composition', o: f });
+    });
+    (D.formulas || []).forEach(function (f) {
       if (f.indication) POOL.push({ key: f.id + '|indication', kind: 'F', field: 'indication', o: f });
     });
     (D.patterns || []).forEach(function (z) {
@@ -400,6 +402,56 @@
   function srsDue() { var t = today(), n = 0; pool().forEach(function (p) { var it = SRS.items[p.key]; if (it && it.due <= t) n++; }); return n; }
   function srsNew() { var n = 0; pool().forEach(function (p) { if (!SRS.items[p.key]) n++; }); return n; }
   function srsLv(pred) { var n = 0; Object.keys(SRS.items).forEach(function (k) { if (pred(SRS.items[k])) n++; }); return n; }
+  function cardKeys(cid) {
+    return pool().filter(function (p) { return p.o.id === cid; }).map(function (p) { return p.key; });
+  }
+  function srsLayer() {
+    var t = pool(), out = [];
+    [['F', '方'], ['Z', '證'], ['K', '鑑別'], ['Y', '藥'], ['D', '毒']].forEach(function (L) {
+      var tot = 0, done = 0, mast = 0, due = 0, t0 = today();
+      t.forEach(function (p) {
+        if (p.kind !== L[0]) return;
+        tot++;
+        var it = SRS.items[p.key];
+        if (it) { done++; if (it.lv >= 4) mast++; if (it.due <= t0) due++; }
+      });
+      out.push({ k: L[0], name: L[1], tot: tot, done: done, mast: mast, due: due });
+    });
+    return out;
+  }
+  function srsExport() {
+    var t = new Date(), name = 'tfa-srs-' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '.json';
+    var data = { subject: 'tcm-formula-atlas', version: 1, exported_at: new Date().toISOString(), conf: SRS.conf, day: SRS.day, items: SRS.items };
+    try {
+      var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(a.href); }, 400);
+      UIQ.msg = '已導出 ' + name + '，含 ' + Object.keys(SRS.items).length + ' 筆紀錄。存到雲端或另一台裝置的同一頁籤即可導入。';
+    } catch (e) { UIQ.msg = '導出失敗：' + e.message; }
+    render();
+  }
+  function srsImport(text) {
+    var d;
+    try { d = JSON.parse(text); } catch (e) { UIQ.msg = '導入失敗：檔案不是合法 JSON。'; render(); return; }
+    if (!d || !d.items || typeof d.items !== 'object') { UIQ.msg = '導入失敗：檔案缺少 items 欄位。'; render(); return; }
+    var n = 0, m = 0;
+    Object.keys(d.items).forEach(function (k) {
+      var src = d.items[k];
+      if (!src || typeof src !== 'object') return;
+      if (!/^[FZJBMKYD]\d{3}\|/.test(k)) return;
+      n++;
+      var cur = SRS.items[k];
+      if (!cur || String(src.last || '') > String(cur.last || '')) {
+        SRS.items[k] = { lv: src.lv | 0, due: src.due || today(), last: src.last || '', wrong: src.wrong | 0, wrongField: src.wrongField || {} };
+        m++;
+      }
+    });
+    ssave();
+    UIQ.msg = '已導入 ' + n + ' 筆，其中 ' + m + ' 筆較新、已覆蓋本機紀錄。';
+    render();
+  }
 
   function srsSummary() {
     var quota = SRS.conf.quota || 10;
@@ -407,7 +459,8 @@
     var l0 = srsLv(function (i) { return i.lv <= 1; });
     var l1 = srsLv(function (i) { return i.lv === 2 || i.lv === 3; });
     var l2 = srsLv(function (i) { return i.lv >= 4; });
-    var h = '<p class="lead">複習層。題目即時由本站資料生成，不預存題庫；答對升一級、答錯降一級，間隔為 1、3、5、7、14、28 天。熟練度只存本機瀏覽器。</p>';
+    var h = '<p class="lead">複習層。題目即時由本站資料生成，不預存題庫；答對升一級、答錯降一級，間隔為 1、3、5、7、14、28 天。熟練度只存本機瀏覽器，靠下面的導出檔跨裝置搬移。</p>';
+    if (UIQ.msg) h += '<div class="srs-msg">' + esc(UIQ.msg) + '</div>';
     h += '<div class="srs-box"><div class="srs-num"><b>' + srsDue() + '</b><span>到期待複習</span></div>' +
       '<div class="srs-num"><b>' + srsNew() + '</b><span>尚未複習</span></div>' +
       '<div class="srs-num"><b>' + dn + ' / ' + quota + '</b><span>今日已答</span></div></div>';
@@ -416,6 +469,17 @@
         return '<button class="srs-q' + (n === quota ? ' on' : '') + '" data-srs="quota" data-arg="' + n + '">' + n + '</button>';
       }).join('') + '</span></div>';
     h += '<div class="srs-lv"><span>未掌握 ' + l0 + '</span><span>待確認 ' + l1 + '</span><span>已掌握 ' + l2 + '</span></div>';
+    var lay = srsLayer();
+    h += sec('熟練度分佈', '按層');
+    h += '<div class="srs-tiles">' + lay.map(function (L) {
+      var rm = L.tot ? L.mast * 100 / L.tot : 0;
+      var rd = L.tot ? (L.done - L.mast) * 100 / L.tot : 0;
+      var wm = rm > 0 ? Math.max(1.6, rm) : 0;
+      var wd = rd > 0 ? Math.max(1.6, rd) : 0;
+      return '<div class="srs-tile"><div class="srs-tile-h"><b>' + L.name + '</b><span>已練 ' + L.done + ' / ' + L.tot + '</span></div>' +
+        '<div class="srs-track"><i class="m" style="width:' + wm.toFixed(2) + '%"></i><i class="d" style="width:' + wd.toFixed(2) + '%"></i></div>' +
+        '<div class="srs-tile-f">已掌握 ' + L.mast + '（' + rm.toFixed(1) + '%）· 到期 ' + L.due + '</div></div>';
+    }).join('') + '</div>';
     var wrongs = Object.keys(SRS.items).map(function (k) { return { k: k, it: SRS.items[k] }; })
       .filter(function (x) { return x.it.wrong > 0; })
       .sort(function (a, b) { return b.it.wrong - a.it.wrong; }).slice(0, 10);
@@ -427,6 +491,11 @@
           '<span class="why">錯 ' + x.it.wrong + ' 次 · 熟練 ' + x.it.lv + '</span></div>';
       }).join('') + '</div>';
     }
+    h += sec('紀錄搬移', '導出為備份，導入以較新者為準');
+    h += '<div class="srs-io"><button class="srs-q" data-srs="export">導出 JSON</button>' +
+      '<button class="srs-q" data-srs="import">導入 JSON</button>' +
+      '<input type="file" id="srs-file" accept="application/json,.json" style="display:none">' +
+      '<span class="srs-quota">檔名 tfa-srs-YYYYMMDD.json；合併鍵為「卡片＋題型」，較新的一次複習記錄覆蓋舊的。</span></div>';
     h += '<p class="srs-reset"><button class="srs-link" data-srs="reset">清空全部複習紀錄</button></p>';
     return h;
   }
@@ -494,6 +563,23 @@
     }
     if (a === 'quota') { SRS.conf.quota = parseInt(arg, 10) || 10; ssave(); render(); return; }
     if (a === 'submit') { submitMulti(); return; }
+    if (a === 'export') { srsExport(); return; }
+    if (a === 'import') { var f = document.getElementById('srs-file'); if (f) f.click(); return; }
+    if (a === 'add' || a === 'master') {
+      var ks = cardKeys(arg), tt = today();
+      if (!ks.length) return;
+      ks.forEach(function (kk) {
+        var it = SRS.items[kk];
+        if (!it) it = SRS.items[kk] = { lv: 0, due: tt, last: '', wrong: 0, wrongField: {} };
+        if (a === 'add') { if (it.due > tt) it.due = tt; }
+        else { it.lv = 5; it.due = addDays(INTERVAL[5]); it.last = tt; }
+      });
+      ssave();
+      var me = document.getElementById('srs-card-msg');
+      if (me) me.textContent = (a === 'add' ? '已加入複習：' : '已標記已掌握：') + ks.length + ' 個題項' +
+        (a === 'add' ? '，今天就會排進來' : '，' + INTERVAL[5] + ' 天後再問');
+      return;
+    }
     if (a === 'next') { nextQ(); return; }
     if (a === 'home') { UIQ.mode = 'idle'; UIQ.cur = null; render(); return; }
     if (a === 'reset') {
@@ -650,6 +736,16 @@
     return h ? '<div class="rel">' + h + '</div>' : '';
   }
 
+  function cardAct(id, k) {
+    if (['F', 'Z', 'K', 'Y', 'D'].indexOf(k) < 0) return '';
+    var keys = cardKeys(id);
+    if (!keys.length) return '';
+    var st = 0;
+    keys.forEach(function (x) { if (SRS.items[x]) st++; });
+    return '<div class="srs-card-act"><button class="srs-btn sm" data-srs="add" data-arg="' + id + '">加入複習</button>' +
+      '<button class="srs-q" data-srs="master" data-arg="' + id + '">標記已掌握</button>' +
+      '<span class="srs-card-msg" id="srs-card-msg">' + keys.length + ' 個題項，已練 ' + st + ' 項</span></div>';
+  }
   function openCard(id, push) {
     var e = IDX[id];
     if (!e) return;
@@ -670,7 +766,7 @@
     if (probe && (o.raw || '').replace(/\s/g, '').indexOf(probe) >= 0) sub = '';
     var html = '<div class="bar"><button class="back" data-back="1">← 返回</button><span class="tag">' + TYPE_LABEL[k] + ' · ' + o.id + '</span></div>' +
       '<div class="body"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="belong">' + inline(sub) + '</div>' : '') +
-      md(k === 'D' ? String(o.raw).replace(/\n*-\s*本書出現：[^\n]*/g, '').replace(/\n*-{3,}\s*$/g, '') : o.raw) + relBlock(o.id, k, o) + '</div>';
+      md(k === 'D' ? String(o.raw).replace(/\n*-\s*本書出現：[^\n]*/g, '').replace(/\n*-{3,}\s*$/g, '') : o.raw) + relBlock(o.id, k, o) + cardAct(o.id, k) + '</div>';
     document.getElementById('sheet').innerHTML = html;
     document.getElementById('ov').classList.add('on');
     document.getElementById('ov').scrollTop = 0;
@@ -740,6 +836,15 @@
   }
 
   /* ---------- 事件 ---------- */
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.id === 'srs-file' && t.files && t.files[0]) {
+      var fr = new FileReader();
+      fr.onload = function () { srsImport(String(fr.result)); };
+      fr.readAsText(t.files[0]);
+      t.value = '';
+    }
+  });
   document.addEventListener('click', function (ev) {
     var ob = ev.target.closest('[data-opt]');
     if (ob) { answer(parseInt(ob.getAttribute('data-opt'), 10)); return; }
